@@ -18,6 +18,7 @@ test("new chats require explicit sources and exclude conflicting unselected PDFs
     }),
   );
   await page.goto("/");
+  await page.getByRole("button", { name: /Create account/ }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(randomUUID());
   await page.getByRole("button", { name: "Create workspace" }).click();
@@ -110,6 +111,7 @@ test("New chat discards a pending reply and preserves the uploaded PDF", async (
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: /Create account/ }).click();
   await page
     .getByLabel("Email address")
     .fill("reset-" + randomUUID() + "@example.test");

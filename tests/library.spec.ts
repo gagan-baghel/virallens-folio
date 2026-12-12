@@ -39,6 +39,13 @@ test("private library from signup through citation, replacement and deletion", a
     } finally {
       releaseSession();
     }
+    await expect(
+      page.getByRole("heading", { name: "Welcome back" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Create account/ }).click();
+    await expect(
+      page.getByRole("heading", { name: "Create your desk" }),
+    ).toBeVisible();
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await frame("01-access");
@@ -178,8 +185,7 @@ test("private library from signup through citation, replacement and deletion", a
     ).toBe(404);
     await frame("07-delete");
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByText("Create your desk")).toBeVisible();
-    await page.getByRole("button", { name: /Already registered/ }).click();
+    await expect(page.getByText("Welcome back")).toBeVisible();
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -267,13 +273,11 @@ test("a new visitor sees ready demo PDFs after logout, while a private account s
   await expect(
     page.getByRole("button", { name: "Save workspace" }),
   ).toHaveCount(0);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: file,
-      mimeType: "application/pdf",
-      buffer: handbook(21),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: file,
+    mimeType: "application/pdf",
+    buffer: handbook(21),
+  });
   await expect(page.getByLabel("Select " + file)).toBeEnabled({
     timeout: 30000,
   });
@@ -281,7 +285,7 @@ test("a new visitor sees ready demo PDFs after logout, while a private account s
   const original = docs.find((d: { name: string }) => d.name === file);
   try {
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByText("Create your desk")).toBeVisible();
+    await expect(page.getByText("Welcome back")).toBeVisible();
     await second.goto("/");
     await second.getByRole("button", { name: "Try demo" }).click();
     await expect(second.getByLabel("Select " + file)).toBeEnabled();

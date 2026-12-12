@@ -11,6 +11,7 @@ test("project, standalone and combined chats preserve source isolation and histo
   const email = "projects-" + randomUUID() + "@example.test",
     password = randomUUID();
   await page.goto("/");
+  await page.getByRole("button", { name: /Create account/ }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();
@@ -148,7 +149,6 @@ test("project, standalone and combined chats preserve source isolation and histo
       ).status(),
     ).toBe(404);
     await page.getByRole("button", { name: "Sign out" }).click();
-    await page.getByRole("button", { name: /Already registered/ }).click();
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page

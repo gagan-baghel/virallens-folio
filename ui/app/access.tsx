@@ -8,7 +8,7 @@ export default function Access({
   onEnter: (account: Account) => void;
   demoAvailable: boolean;
 }) {
-  const [signup, setSignup] = useState(true),
+  const [signup, setSignup] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function enter(action: string, credentials: unknown = {}) {
@@ -100,7 +100,7 @@ export default function Access({
           >
             {signup
               ? "Already registered? Sign in"
-              : "New here? Create a workspace"}
+              : "New here? Create account"}
           </button>
         </div>
       </section>
