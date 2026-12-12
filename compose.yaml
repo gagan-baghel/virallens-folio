@@ -1,0 +1,22 @@
+name: folio-desk
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      FOLIO_DEMO: ${FOLIO_DEMO:-1}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    ports:
+      - "127.0.0.1:${FOLIO_PORT:-3048}:3048"
+    volumes:
+      - library:/app/runtime
+    mem_limit: 1500m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3048/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+volumes:
+  library:

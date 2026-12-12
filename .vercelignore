@@ -1,0 +1,10 @@
+.env*
+.vercel
+.git
+node_modules
+ui/out
+ui/.next
+runtime
+docs
+old code
+test-results

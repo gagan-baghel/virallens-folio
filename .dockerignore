@@ -1,0 +1,9 @@
+old code
+.git
+node_modules
+ui/.next
+ui/out
+runtime
+test-results
+docs
+.env*

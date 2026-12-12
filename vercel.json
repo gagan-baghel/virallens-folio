@@ -1,0 +1,52 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
+  "builds": [
+    {
+      "src": "api/cloud.ts",
+      "use": "@vercel/node",
+      "config": {
+        "maxDuration": 60,
+        "includeFiles": [
+          "api/*.ts",
+          "api/supabase-ca.crt",
+          "api/models/**",
+          "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+          "node_modules/pdfjs-dist/standard_fonts/**",
+          "node_modules/pdfjs-dist/cmaps/**",
+          "node_modules/pdfjs-dist/wasm/**",
+          "node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
+          "node_modules/tesseract.js/src/worker-script/**",
+          "node_modules/tesseract.js-core/tesseract-core*.wasm*",
+          "node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"
+        ],
+        "excludeFiles": [
+          "node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+          "node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+          "node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**",
+          "node_modules/@tesseract.js-data/eng/4.0.0/**"
+        ]
+      }
+    },
+    {
+      "src": "package.json",
+      "use": "@vercel/static-build",
+      "config": { "distDir": "ui/out" }
+    }
+  ],
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/cloud.ts" },
+    {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'self'; object-src 'none'; base-uri 'none'"
+      },
+      "continue": true
+    },
+    { "handle": "filesystem" },
+    { "src": "/", "dest": "/index.html" }
+  ]
+}
