@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+runtime/
+*.tsbuildinfo
+test-results/
+.env
+.DS_Store
+.vercel
+.env*
+/old code/
+/docs/demo.mp4
+/supabase/.temp/
