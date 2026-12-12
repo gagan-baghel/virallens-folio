@@ -827,6 +827,7 @@ dialog::backdrop {
   border-radius: 7px;
   font-size: 12px;
 }
+.project-form .quiet:hover:not(:disabled) { background: var(--deep-teal); }
 .library-section + .library-section {
   margin-top: 19px;
 }
