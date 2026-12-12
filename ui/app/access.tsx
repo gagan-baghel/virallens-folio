@@ -86,8 +86,8 @@ export default function Access({
                 Try demo
               </button>
               <p className="hint">
-                Each demo starts fresh. Save it before signing out to keep your
-                files.
+                This demo is public. Anyone can see and change its PDFs and
+                chats. Use sample files only.
               </p>
             </>
           )}

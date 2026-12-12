@@ -189,7 +189,7 @@ test("private library from signup through citation, replacement and deletion", a
   }
 });
 
-test("private demo session answers a résumé name question with a page citation", async ({
+test("a shared demo session answers a résumé name question with a page citation", async ({
   page,
   playwright,
   baseURL,
@@ -198,7 +198,7 @@ test("private demo session answers a résumé name question with a page citation
   test.skip(!options.demo, "Demo access is disabled");
   await page.goto("/");
   await page.getByRole("button", { name: "Try demo" }).click();
-  await expect(page.getByText("Demo workspace")).toBeVisible();
+  await expect(page.getByText("Shared demo")).toBeVisible();
   const first = await (await page.request.get("/api/me")).json();
   const upload = await page.request.post("/api/docs?name=Resume.pdf", {
     headers: { "Content-Type": "application/pdf" },
@@ -211,10 +211,12 @@ test("private demo session answers a résumé name question with a page citation
     const second = await (
       await other.post("/api/auth/demo", { data: {} })
     ).json();
-    expect(first.email).not.toBe(second.email);
-    expect(await (await other.get("/api/docs")).json()).toEqual([]);
+    expect(first.email).toBe(second.email);
+    expect(await (await other.get("/api/docs")).json()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id })]),
+    );
     await page.reload();
-    await expect(page.getByText("Demo workspace")).toBeVisible();
+    await expect(page.getByText("Shared demo")).toBeVisible();
     expect(await (await page.request.get("/api/me")).json()).toEqual(first);
     await page.getByRole("checkbox", { name: "Select Resume.pdf" }).check();
     for (const provider of options.gemini ? ["local", "gemini"] : ["local"]) {
@@ -250,48 +252,64 @@ test("private demo session answers a résumé name question with a page citation
   }
 });
 
-test("a saved demo retains its library when signing in on a second device", async ({
+test("a new visitor sees ready demo PDFs after logout, while a private account stays isolated", async ({
   page,
-  playwright,
+  browser,
   baseURL,
 }) => {
   const options = await (await page.request.get("/api/options")).json();
   test.skip(!options.demo || options.directUploads, "Local demo only");
-  const email = "saved-" + randomUUID() + "@example.test",
-    password = randomUUID();
+  const file = "Sample-" + randomUUID() + ".pdf";
+  const second = await browser.newPage({ baseURL });
   await page.goto("/");
   await page.getByRole("button", { name: "Try demo" }).click();
+  await expect(page.getByText(/Public demo ·/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save workspace" }),
+  ).toHaveCount(0);
   await page
     .locator("input[type=file]")
     .setInputFiles({
-      name: "Saved.pdf",
+      name: file,
       mimeType: "application/pdf",
       buffer: handbook(21),
     });
-  await expect(page.getByText("2 pages · Ready")).toBeVisible({
+  await expect(page.getByLabel("Select " + file)).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole("button", { name: "Save workspace" }).click();
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create login" }).click();
-  await expect(page.getByText(email)).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("Create your desk")).toBeVisible();
-  const other = await playwright.request.newContext({ baseURL });
+  const docs = await (await page.request.get("/api/docs")).json();
+  const original = docs.find((d: { name: string }) => d.name === file);
   try {
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByText("Create your desk")).toBeVisible();
+    await second.goto("/");
+    await second.getByRole("button", { name: "Try demo" }).click();
+    await expect(second.getByLabel("Select " + file)).toBeEnabled();
+    const list = await (await second.request.get("/api/docs")).json();
+    expect(list).toContainEqual(original);
+    const creds = {
+      email: "private-" + randomUUID() + "@example.test",
+      password: randomUUID(),
+    };
     expect(
-      (await other.post("/api/auth/login", { data: { email, password } })).ok(),
+      (await second.request.post("/api/save-demo", { data: creds })).status(),
+    ).toBe(404);
+    expect(
+      (await page.request.post("/api/auth/register", { data: creds })).ok(),
     ).toBe(true);
-    const docs = await (await other.get("/api/docs")).json();
-    expect(docs).toMatchObject([{ name: "Saved.pdf", state: "ready" }]);
+    expect(await (await page.request.get("/api/docs")).json()).toEqual([]);
     expect(
       (
-        await other.post("/api/save-demo", { data: { email, password } })
+        await page.request.get("/api/docs/" + original.id + "/1/pages/1")
       ).status(),
-    ).toBe(409);
-    await other.delete("/api/docs/" + docs[0].id);
+    ).toBe(404);
+    expect(
+      (
+        await second.request.get("/api/docs/" + original.id + "/1/pages/1")
+      ).status(),
+    ).toBe(200);
   } finally {
-    await other.dispose();
+    await second.request.delete("/api/docs/" + original.id);
+    await second.close();
   }
 });

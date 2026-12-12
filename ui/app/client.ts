@@ -1,6 +1,6 @@
 import type { Reply } from "../../api/answer-contract";
 
-export type Account = { email: string; demo: boolean };
+export type Account = { email: string; demo: boolean; legacyDemo?: boolean };
 export type Project = { id: string; name: string };
 export type Doc = {
   project: string | null;

@@ -29,17 +29,17 @@ Open Folio locally or use the hosted instance. The local Docker setup keeps acco
 
 ## Workspaces and sources
 
-Create an account or choose **Try demo** to open a private workspace without a signup form. Under **Projects**, open a folder and use its **+** button to upload PDFs into it. Use the **+** next to **Standalone PDFs** for files outside a project. Each file shows its indexing state and any parsing error. The folder trash button moves its PDFs to **Standalone PDFs** and keeps the sources in saved chats.
+Create an account for a private workspace, or choose **Try demo** to open the public library without signing up. Under **Projects**, open a folder and use its **+** button to upload PDFs into it. Use the **+** next to **Standalone PDFs** for files outside a project. Each file shows its indexing state and any parsing error. The folder trash button moves its PDFs to **Standalone PDFs** and keeps the sources in saved chats.
 
-**Sharing a test workspace.** Sign in with the same dedicated test account on each device. Everyone with that login can view, change and delete the same files and chats. Use sample documents only. Each **Try demo** visit creates an isolated workspace. Select **Save workspace** and create a login before signing out or the seven-day session expires. Unsaved demos are cleaned up after expiry. Registered workspaces have no automatic expiry. Local and hosted libraries are separate. Set `FOLIO_DEMO=0` to disable new demos.
+**Shared demo.** Anyone who selects **Try demo** on the same deployment can see, change and delete the same PDFs, folders and chats. Use only public sample data. Once a PDF is ready, later visitors can query it without uploading or indexing it again. Sessions expire after seven days. Signing out ends only that visitor’s session. The shared library persists. Private accounts, previous temporary demos and separate deployments stay isolated.
 
 ```mermaid
 flowchart LR
-  Demo["Try demo"] --> Temp["Temporary workspace"]
-  Temp -->|Save workspace| Account["Registered workspace"]
-  Temp -->|Unsaved after seven days| Cleanup["Remove expired demo"]
-  Login["Sign in on any device"] --> Account
-  Account --> Library["Same PDFs, folders and chats"]
+  Demo["Try demo"] --> Session["Individual session"]
+  Session --> Shared["Shared public library"]
+  Shared --> Ready["Reuse indexed PDFs and chats"]
+  Login["Register or sign in"] --> Account["Private workspace"]
+  Account --> Library["Personal PDFs, folders and chats"]
 ```
 
 Open **Choose sources** above the chat. Pick individual files, one project, or a project plus extra files. A project includes its ready PDFs when you send each message. Click a chip’s × to remove it. Changing an existing conversation’s selection starts a fresh draft. **Chat history** reopens completed conversations with their original selection after refresh or sign-in. **New chat** opens an empty draft.
@@ -113,7 +113,7 @@ The diagram shows the main ownership and citation relationships. A saved chat re
 ```mermaid
 erDiagram
   accounts ||--o{ sessions : authenticates
-  accounts ||--o| demo_workspaces : marks
+  accounts ||--o| demo_workspaces : legacyExpiry
   accounts ||--o{ projects : owns
   accounts ||--o{ documents : owns
   projects ||--o{ project_documents : groups
@@ -132,13 +132,13 @@ erDiagram
 
 Deploy the app to a dedicated Vercel project with a connected Supabase resource. The integration supplies PostgreSQL and Storage connection settings. Apply the SQL migrations in `supabase/migrations/` in timestamp order against that resource. Set `FOLIO_INDEX_SECRET` as a Vercel secret and store the same value in Supabase Vault as `folio_index_secret`. Store the hosted `/api/internal/index` URL in Vault as `folio_index_url`. The migration creates the private bucket and the 30-second cron schedule. The cron skips function calls when the queue is empty.
 
-Set `GEMINI_API_KEY` to expose the AI switch after credential validation. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`. Set `FOLIO_DEMO=1` to enable private demo workspaces. For local Docker, these settings can be kept in a gitignored `.env`.
+Set `GEMINI_API_KEY` to expose the AI switch after credential validation. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`. Set `FOLIO_DEMO=1` to enable the persistent shared demo. For local Docker, these settings can be kept in a gitignored `.env`.
 
 ## Decisions and operating limits
 
 - **Evidence users can audit.** Each answer includes exact retrieved text beside the generated response. This preserves figures and qualifiers and limits what an instruction embedded in a document can change. A model can still select an irrelevant quotation or omit a relevant one. Citations establish provenance. For consequential decisions, inspect the original page. Overview coverage is sampled. Calculations and exhaustive cross-document comparisons require independent verification.
 - **Bounded indexing.** Hosted uploads are limited to 10 MB and 96 pages per PDF. The workspace limit is 70 MB. Scans take longer to index because each scanned page needs OCR. The local setup retains its 25 MiB and 800-page limits.
-- **Private by default.** Salted scrypt hashes protect passwords. Random session tokens are stored as hashes and issued via HTTP-only, strict same-site cookies. Auth attempts, concurrent inference and page rendering are bounded. The document query uses the session owner on every access. The optional answer model receives selected passages and has no tools. Vercel uses secure cookies and PostgreSQL TLS verification. The SQL migration blocks anonymous and authenticated PostgREST access to Folio tables. Logical deletion cannot retract a screenshot or erase an external backup. The local demo includes no email delivery, account recovery or organization sharing.
+- **Account isolation.** Salted scrypt hashes protect passwords. Random session tokens are stored as hashes and issued via HTTP-only, strict same-site cookies. Auth attempts, concurrent inference and page rendering are bounded. The document query uses the session owner on every access. The optional answer model receives selected passages and has no tools. Vercel uses secure cookies and PostgreSQL TLS verification. The SQL migration blocks anonymous and authenticated PostgREST access to Folio tables. Logical deletion cannot retract a screenshot or erase an external backup. The local demo includes no email delivery, account recovery or organization sharing.
 - **Parser limits are visible.** Very dense text, encrypted PDFs, and unreadable scans can fail indexing. Table extraction preserves positioned columns and repeats table headers when rows span multiple passages. Merged cells and poor-quality OCR can produce incomplete passages.
 
 ## Verification

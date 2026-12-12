@@ -69,7 +69,7 @@ export default function Home() {
     <Desk
       email={account.email}
       demo={account.demo}
-      onSave={setAccount}
+      legacyDemo={account.legacyDemo}
       leave={() => setAccount(null)}
       geminiAvailable={features.gemini}
       directUploads={features.directUploads}

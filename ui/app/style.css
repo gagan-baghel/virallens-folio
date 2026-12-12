@@ -1219,24 +1219,13 @@ dialog::backdrop {
   font-weight: 650;
 }
 
-.save-dialog {
-  margin: auto;
-  width: min(430px, 94vw);
-  padding: 24px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  box-shadow: 0 18px 56px #123e4526;
-}
-.save-dialog h2 {
-  font-size: 25px;
-  margin: 0 0 10px;
-}
-.save-demo {
-  color: var(--forest);
-  font-size: 13px;
-  font-weight: 600;
+.demo-notice {
+  background: var(--teal-soft);
+  color: var(--deep-teal);
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  border-radius: var(--radius-control);
 }
 .folder-row .delete-file {
   margin-right: 4px;
@@ -1244,18 +1233,4 @@ dialog::backdrop {
 .file-details .replacement-error {
   color: var(--rose);
   white-space: normal;
-}
-@media (max-width: 520px) {
-  .shell:has(.save-demo) {
-    --header-height: 94px;
-  }
-  .shell header:has(.save-demo) {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-content: center;
-  }
-  .shell header:has(.save-demo) .ai-control {
-    flex: 1 0 52%;
-    justify-content: flex-end;
-  }
 }

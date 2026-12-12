@@ -1,5 +1,15 @@
-import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { test, expect, type Page } from "@playwright/test";
 import { mixedOperationsPDF, operationsPDF, resume } from "./pdf.ts";
+
+// These tests replace and delete files. Never run them in the shared demo.
+async function privateDesk(page: Page) {
+  const email = "smoke-" + randomUUID() + "@example.test";
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(randomUUID());
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText(email)).toBeVisible();
+}
 
 test("hosted private uploads, scheduled indexing, OCR and cited project answers", async ({
   context,
@@ -19,8 +29,7 @@ test("hosted private uploads, scheduled indexing, OCR and cited project answers"
         .evaluate((img: HTMLImageElement) => img.naturalWidth),
     )
     .toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Try demo" }).click();
-  await expect(page.getByText("Demo workspace")).toBeVisible();
+  await privateDesk(page);
   await page.getByLabel("New project").fill("Mango review");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const region = page.getByRole("region", { name: "PDFs in Mango review" });
@@ -155,7 +164,14 @@ test("hosted private uploads, scheduled indexing, OCR and cited project answers"
       .toBeGreaterThan(0);
     const citation = (await image.getAttribute("src"))!;
     expect(
-      (await outsider.post("/api/auth/demo", { data: {} })).ok(),
+      (
+        await outsider.post("/api/auth/register", {
+          data: {
+            email: "outside-" + randomUUID() + "@example.test",
+            password: randomUUID(),
+          },
+        })
+      ).ok(),
     ).toBeTruthy();
     expect(await (await outsider.get("/api/docs")).json()).toEqual([]);
     expect((await outsider.get(citation)).status()).toBe(404);
@@ -241,8 +257,7 @@ test("hosted bulk uploads overlap and index the last page of four PDFs", async (
   test.skip(!options.directUploads, "Cloud deployment required");
   test.setTimeout(140_000);
   await page.goto("/");
-  await page.getByRole("button", { name: "Try demo" }).click();
-  await expect(page.getByText("Demo workspace")).toBeVisible();
+  await privateDesk(page);
   let active = 0;
   let peak = 0;
   const reservation = (url: string, method: string) =>

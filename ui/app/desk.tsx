@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import SaveDemo from "./save-demo";
 import Brand from "./brand";
 import SourcePicker from "./source-picker";
 import {
   api,
   json,
   uploadPDF,
-  type Account,
   type Doc,
   type Project,
   type Source,
@@ -40,7 +38,7 @@ function processing(d: Doc) {
 }
 export default function Desk({
   demo,
-  onSave,
+  legacyDemo,
   email,
   leave,
   geminiAvailable,
@@ -49,7 +47,7 @@ export default function Desk({
 }: {
   email: string;
   demo: boolean;
-  onSave: (account: Account) => void;
+  legacyDemo?: boolean;
   leave: () => void;
   geminiAvailable: boolean;
   directUploads: boolean;
@@ -463,7 +461,7 @@ export default function Desk({
         docs.some((d) => d.project === project && d.state === "ready"))) &&
     selectedDocs.length === scope.length &&
     selectedDocs.every((d) => d.state === "ready");
-  const account = demo ? "Demo workspace" : email;
+  const account = demo ? "Shared demo" : legacyDemo ? "Previous demo" : email;
   return (
     <div className="shell">
       <header>
@@ -485,31 +483,10 @@ export default function Desk({
         <span className="account" title={account}>
           {account}
         </span>
-        {demo && (
-          <SaveDemo
-            onSave={(user) => {
-              sessionStorage.removeItem(storageKey);
-              if (activeChat.current)
-                sessionStorage.setItem(
-                  "folio.active." + user.email,
-                  activeChat.current,
-                );
-              onSave(user);
-            }}
-          />
-        )}
         <button
           className="quiet account-signout"
           onClick={async () => {
             try {
-              if (
-                demo &&
-                (docs.length || projects.length || uploading) &&
-                !confirm(
-                  "Sign out of this temporary demo? You won’t be able to reopen it. Cancel and choose Save workspace to keep your files.",
-                )
-              )
-                return;
               await api("logout", { method: "POST" });
               remember(null);
               leave();
@@ -528,6 +505,18 @@ export default function Desk({
           hidden={!libraryOpen}
         >
           <div className="library-tools">
+            {demo && (
+              <p className="demo-notice">
+                Public demo · Everyone can view, edit and delete files and
+                chats. Use sample data only.
+              </p>
+            )}
+            {legacyDemo && (
+              <p className="demo-notice">
+                This is your previous private demo. Sign out and choose Try demo
+                to open the shared library.
+              </p>
+            )}
             <button className="primary" onClick={newChat}>
               <span aria-hidden="true">+</span> New chat
             </button>

@@ -2,12 +2,31 @@ import type express from "express";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { execute, one, transaction } from "./store.ts";
+import { execute, one } from "./store.ts";
 import { fail } from "./errors.ts";
 
 const hashPassword = promisify(scrypt);
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 export const demoEnabled = process.env.FOLIO_DEMO === "1";
+// This internal identity is outside the valid email namespace. It can never
+// collide with a registered account or be used for a password sign-in.
+const sharedDemo = "folio:shared-demo";
+async function demoAccount() {
+  // The unique account key also serializes concurrent first visits. No expiry
+  // marker is created, so only the visitor's session expires.
+  return (
+    (await one<{ id: number }>(
+      "INSERT INTO accounts(email,hash) VALUES(?,?) ON CONFLICT(email) DO NOTHING RETURNING id",
+      sharedDemo,
+      "!shared-demo",
+    )) ??
+    (await one<{ id: number }>(
+      "SELECT id FROM accounts WHERE email=? AND hash=?",
+      sharedDemo,
+      "!shared-demo",
+    ))
+  );
+}
 const credentials = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(10).max(128),
@@ -49,48 +68,42 @@ export function authentication(app: express.Express) {
     );
     if (Number(rate?.count) > 40)
       throw fail(429, "Try again in a few minutes.");
-    const input = credentials.safeParse(
-      demo
-        ? {
-            email:
-              "demo-" + randomBytes(16).toString("hex") + "@demo.folio.invalid",
-            password: randomBytes(32).toString("hex"),
-          }
-        : req.body,
-    );
-    if (!input.success)
-      throw fail(
-        400,
-        "Enter a valid email and a password of 10–128 characters.",
-      );
-    const { email, password } = input.data;
-    let account: { id: number; hash: string } | undefined;
-    if (action === "register" || demo) {
-      const hash = await encodePassword(password);
-      account = await transaction(0, async () => {
-        const user = await one<{ id: number; hash: string }>(
-          "INSERT INTO accounts(email,hash) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id,hash",
-          email,
-          hash,
-        );
-        if (demo && user)
-          await execute(
-            "INSERT INTO demo_workspaces(owner,expires) VALUES(?,?)",
-            user.id,
-            Date.now() + duration,
-          );
-        return user;
-      });
+    let account: { id: number } | undefined;
+    let email = sharedDemo;
+    if (demo) {
+      account = await demoAccount();
       if (!account)
-        throw fail(409, "Unable to create this account. Try signing in.");
+        throw fail(503, "The shared demo is temporarily unavailable.");
     } else {
-      account = await one("SELECT id,hash FROM accounts WHERE email=?", email);
-      const [salt, saved] = (
-        account?.hash || "missing:" + "00".repeat(64)
-      ).split(":");
-      const derived = (await hashPassword(password, salt, 64)) as Buffer;
-      if (!timingSafeEqual(derived, Buffer.from(saved, "hex")) || !account)
-        throw fail(401, "Check your email and password.");
+      const input = credentials.safeParse(req.body);
+      if (!input.success)
+        throw fail(
+          400,
+          "Enter a valid email and a password of 10–128 characters.",
+        );
+      email = input.data.email;
+      const { password } = input.data;
+      if (action === "register") {
+        account = await one<{ id: number }>(
+          "INSERT INTO accounts(email,hash) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id",
+          email,
+          await encodePassword(password),
+        );
+        if (!account)
+          throw fail(409, "Unable to create this account. Try signing in.");
+      } else {
+        const user = await one<{ id: number; hash: string }>(
+          "SELECT id,hash FROM accounts WHERE email=?",
+          email,
+        );
+        const [salt, saved] = (
+          user?.hash || "missing:" + "00".repeat(64)
+        ).split(":");
+        const derived = (await hashPassword(password, salt, 64)) as Buffer;
+        if (!timingSafeEqual(derived, Buffer.from(saved, "hex")) || !user)
+          throw fail(401, "Check your email and password.");
+        account = user;
+      }
     }
     const token = randomBytes(32).toString("hex");
     await execute(
@@ -109,74 +122,31 @@ export function authentication(app: express.Express) {
       req.headers.cookie || "",
     )?.[1];
     if (!token) throw fail(401, "Sign in to your workspace.");
-    const session = await one<{ owner: number; email: string; demo: number }>(
-      `SELECT s.owner,a.email,CASE WHEN d.owner IS NULL THEN 0 ELSE 1 END AS demo
+    const session = await one<{ owner: number; email: string; legacy: number }>(
+      `SELECT s.owner,a.email,CASE WHEN d.owner IS NULL THEN 0 ELSE 1 END AS legacy
       FROM sessions s JOIN accounts a ON a.id=s.owner LEFT JOIN demo_workspaces d ON d.owner=s.owner
       WHERE s.token=? AND s.expires>?`,
       digest(token),
       Date.now(),
     );
-    if (!session) throw fail(401, "Sign in to your workspace.");
+    if (!session || (session.email === sharedDemo && !demoEnabled))
+      throw fail(401, "Sign in to your workspace.");
     Object.assign(res.locals, {
       owner: Number(session.owner),
       email: session.email,
-      demo: Boolean(session.demo),
+      demo: session.email === sharedDemo,
+      legacyDemo: Boolean(session.legacy),
       token: digest(token),
     });
     next();
   });
   app.get("/api/me", (_req, res) =>
-    res.json({ email: res.locals.email, demo: res.locals.demo }),
+    res.json({
+      email: res.locals.email,
+      demo: res.locals.demo,
+      legacyDemo: res.locals.legacyDemo,
+    }),
   );
-  app.post("/api/save-demo", async (req, res) => {
-    const { owner, demo } = res.locals;
-    if (!demo) throw fail(409, "This workspace already has a login.");
-    const input = credentials.safeParse(req.body);
-    if (!input.success)
-      throw fail(400, "Enter an email and a password of 10–128 characters.");
-    const { email, password } = input.data;
-    const hash = await encodePassword(password);
-    const token = randomBytes(32).toString("hex");
-    await transaction(owner, async () => {
-      if (
-        !(await execute(
-          "DELETE FROM demo_workspaces WHERE owner=? AND expires>?",
-          owner,
-          Date.now(),
-        ))
-      )
-        throw fail(409, "This demo is no longer available to save.");
-      try {
-        await execute(
-          "UPDATE accounts SET email=?,hash=? WHERE id=?",
-          email,
-          hash,
-          owner,
-        );
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          (("code" in error && error.code === "23505") ||
-            ("errcode" in error && error.errcode === 2067))
-        )
-          throw fail(
-            409,
-            "This email already has a workspace. Choose another email.",
-          );
-        throw error;
-      }
-      await execute("DELETE FROM sessions WHERE owner=?", owner);
-      await execute(
-        "INSERT INTO sessions VALUES(?,?,?)",
-        digest(token),
-        owner,
-        Date.now() + duration,
-      );
-    });
-    res
-      .cookie("folio_session", token, { ...cookie, maxAge: duration })
-      .json({ email, demo: false });
-  });
   app.post("/api/logout", async (_req, res) => {
     await execute("DELETE FROM sessions WHERE token=?", res.locals.token);
     res.clearCookie("folio_session", cookie).sendStatus(204);
